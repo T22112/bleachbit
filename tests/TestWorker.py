@@ -532,8 +532,8 @@ class WorkerTestCase(common.BleachbitTestCase):
                     locked = PermissionError(errno.EACCES, 'locked', path)
                     locked.winerror = 32
                 else:
-                    from bleachbit.General import WindowsError
-                    locked = WindowsError(32, 'locked')
+                    from bleachbit import General
+                    locked = General.WindowsError(32, 'locked')
                 locked.emptied = emptied
                 denied = OSError(
                     errno.EACCES, 'Access denied in delete_locked_file()', path)
