@@ -114,6 +114,28 @@ class Worker:
         logger.error(err, exc_info=True)
         self.total_errors += 1
 
+    def _report_result(self, ret):
+        """Count and show what a command did"""
+        if isinstance(ret['size'], int):
+            size = FileUtilities.bytes_to_human(ret['size'])
+            self.size += ret['size']
+            self.total_bytes += ret['size']
+        else:
+            size = "?B"
+
+        path = ret['path'] or ''
+
+        line = "%s %s %s\n" % (ret['label'], size, path)
+        self.total_deleted += ret['n_deleted']
+        self.total_special += ret['n_special']
+        if ret['label']:
+            # the label may be a hidden operation
+            # (e.g., win.shell.change.notify)
+            self.ui.append_text(line)
+        if ret.get('message'):
+            # Optional reason, such as why a file was skipped
+            self.ui.append_text(ret['message'] + '\n')
+
     def execute(self, cmd, operation_option):
         """Execute or preview the command"""
         ret = None
@@ -196,28 +218,14 @@ class Worker:
                         'operation_option': str(operation_option)}
                 logger.error(msg.format(**data), exc_info=True)
             self.total_errors += 1
+            # A command may fail after it changed something
+            partial_result = getattr(e, 'partial_result', None)
+            if partial_result is not None:
+                self._report_result(partial_result)
         else:
             if ret is None:
                 return
-            if isinstance(ret['size'], int):
-                size = FileUtilities.bytes_to_human(ret['size'])
-                self.size += ret['size']
-                self.total_bytes += ret['size']
-            else:
-                size = "?B"
-
-            path = ret['path'] or ''
-
-            line = "%s %s %s\n" % (ret['label'], size, path)
-            self.total_deleted += ret['n_deleted']
-            self.total_special += ret['n_special']
-            if ret['label']:
-                # the label may be a hidden operation
-                # (e.g., win.shell.change.notify)
-                self.ui.append_text(line)
-            if ret.get('message'):
-                # Optional reason, such as why a file was skipped
-                self.ui.append_text(ret['message'] + '\n')
+            self._report_result(ret)
 
     def clean_operation(self, operation):
         """Perform a single cleaning operation"""

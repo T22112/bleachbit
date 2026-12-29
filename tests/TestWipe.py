@@ -359,8 +359,9 @@ class WipeTestCase(common.BleachbitTestCase):
                 mock.patch('bleachbit.Wipe.os.path.islink',
                            side_effect=lambda p: p == filename):
             # pylint: disable-next=possibly-used-before-assignment
-            with self.assertRaises(WindowsError):
+            with self.assertRaises(WindowsError) as cm:
                 wipe_contents(filename)
+        self.assertFalse(cm.exception.emptied)
         self.assertEqual(os.path.getsize(filename), 3)
 
     @common.skipUnlessWindows
@@ -371,8 +372,9 @@ class WipeTestCase(common.BleachbitTestCase):
         with mock.patch('bleachbit.Wipe.IsUserAnAdmin', return_value=True), \
                 mock.patch('bleachbit.WindowsWipe.file_wipe',
                            side_effect=locked_error):
-            with self.assertRaises(WindowsError):
+            with self.assertRaises(WindowsError) as cm:
                 wipe_contents(filename)
+        self.assertTrue(cm.exception.emptied)
         self.assertEqual(os.path.getsize(filename), 0)
 
     @common.skipUnlessWindows

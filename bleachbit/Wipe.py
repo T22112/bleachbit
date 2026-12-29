@@ -343,11 +343,13 @@ def wipe_contents(path, dir_fd=None):
             # Try to truncate the file. This makes the behavior consistent
             # with Linux and with Windows when IsUserAdmin=False.
             from bleachbit.FileUtilities import _truncate_locked_file
-            _truncate_locked_file(path)
+            emptied = _truncate_locked_file(path)
             # translate exception to mark file to deletion in Command.py
             # WindowsError is a real builtin, reachable only under IS_WINDOWS.
             # pylint: disable-next=undefined-variable
-            raise WindowsError(e.winerror, e.strerror) from e
+            locked = WindowsError(e.winerror, e.strerror)
+            locked.emptied = emptied
+            raise locked from e
         except UnsupportedFileSystemError:
             warnings.warn(
                 _('There was at least one file on a file system that does not support advanced overwriting.'), UserWarning)
