@@ -10,8 +10,10 @@ Test cases for module CleanerML
 
 # standard imports
 import glob
+import itertools
 import json
 import os
+import re
 import shutil
 import sys
 from unittest import mock
@@ -906,6 +908,163 @@ class CleanerMLTestCase(common.BleachbitTestCase):
         self.assertEqual(sorted(matched), sorted(doomed))
 
     @common.skipUnlessLinux
+    def _check_bundled_cleaner(self, cleaner_id, platform, doomed, kept):
+        """Check that a bundled cleaner finds all of doomed and none of kept
+
+        doomed maps an option ID to paths. A path starts with '~' or with an
+        environment variable in the Windows format, which works on any
+        platform.
+        """
+        home = self.mkdtemp(prefix='bleachbit-bundled')
+        env = {'HOME': home, 'USERPROFILE': home,
+               'AppData': os.path.join(home, 'AppData', 'Roaming'),
+               'LocalAppData': os.path.join(home, 'AppData', 'Local'),
+               'ProgramData': os.path.join(home, 'ProgramData'),
+               'XDG_CONFIG_HOME': os.path.join(home, '.config'),
+               'XDG_CACHE_HOME': os.path.join(home, '.cache')}
+
+        folders = {name.lower(): value for name, value in env.items()}
+        real_expandvars = os.path.expandvars
+
+        def expandvars(path):
+            path = re.sub('%([^%]+)%',
+                          lambda match: folders[match.group(1).lower()], path)
+            return real_expandvars(path.replace('\\', '/'))
+
+        def expand(path):
+            return os.path.normpath(expandvars(path.replace('~', home, 1)))
+
+        for path in itertools.chain(kept, *doomed.values()):
+            common.touch_file(os.path.join(expand(path), 'file'))
+        with mock.patch.dict(os.environ, env), \
+                mock.patch('os.path.expandvars', expandvars):
+            cleaner = self._load_real_cleaner_as(f'{cleaner_id}.xml', platform)
+        found = {option_id: set() for option_id in doomed}
+        for option_id, action in cleaner.actions:
+            if option_id in doomed:
+                for pattern in action.paths:
+                    found[option_id].update(
+                        os.path.normpath(match) for match in glob.glob(pattern))
+        self.assertEqual(
+            {option_id: {expand(path) for path in paths}
+             for option_id, paths in doomed.items()}, found)
+        everything = set().union(*found.values())
+        for path in map(expand, kept):
+            for match in everything:
+                self.assertNotEqual(os.path.commonpath([path, match]), match)
+
+    def test_claude_desktop(self):
+        """The Claude cleaner cleans the desktop app but keeps its data"""
+        msix = r'%LocalAppData%\Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude'
+        for platform, bases, log in (
+                ('win32', (r'%AppData%\Claude', msix), None),
+                ('darwin', ('~/Library/Application Support/Claude',),
+                 '~/Library/Logs/Claude'),
+                ('linux', ('~/.config/Claude',), None)):
+            with self.subTest(platform=platform):
+                self._check_bundled_cleaner(
+                    'claude', platform,
+                    {'cache': ['~/.claude/cache'] + [
+                        f'{base}/{name}' for base in bases
+                        for name in ('Cache', 'Code Cache', 'GPUCache')],
+                     'crash_reports': [f'{base}/Crashpad' for base in bases],
+                     'logs': [log] if log else [
+                         f'{base}/logs' for base in bases]},
+                    ['~/.claude/plugins/cache'] + [
+                        f'{base}/{name}' for base in bases
+                        for name in ('vm_bundles', 'IndexedDB',
+                                     'Local Storage', 'claude-code',
+                                     'local-agent-mode-sessions')])
+
+    def test_codex(self):
+        """The Codex cleaner keeps the conversations and sign-in"""
+        self._check_bundled_cleaner(
+            'codex', 'win32',
+            {'cache': [r'%AppData%\Codex\Cache', r'%AppData%\Codex\GPUCache',
+                       r'%AppData%\Codex\Default\Code Cache'],
+             'logs': ['~/.codex/log']},
+            ['~/.codex/sessions', '~/.codex/archived_sessions',
+             '~/.codex/backups', '~/.codex/plugins', '~/.codex/sqlite',
+             r'%AppData%\Codex\Local Storage'])
+
+    def test_vscode_forks(self):
+        """The VS Code cleaner covers Kiro, Insiders and the Cursor agent log"""
+        agent = (r'%AppData%\Cursor\User\globalStorage'
+                 r'\anysphere.cursor-agent-worker')
+        self._check_bundled_cleaner(
+            'vscode', 'win32',
+            {'cache': [r'%AppData%\Kiro\CachedData',
+                       r'%AppData%\Code - Insiders\CachedData'],
+             'logs': [r'%AppData%\Kiro\logs',
+                      agent + r'\cursor-agent-worker-1.log']},
+            [agent + r'\agent-cli', r'%AppData%\Cursor\User\workspaceStorage'])
+
+    def test_antigravity(self):
+        """The Antigravity cleaner keeps the conversations"""
+        for platform in ('win32', 'darwin', 'linux'):
+            with self.subTest(platform=platform):
+                self._check_bundled_cleaner(
+                    'antigravity', platform,
+                    {'recordings': ['~/.gemini/antigravity/browser_recordings']},
+                    ['~/.gemini/antigravity/brain',
+                     '~/.gemini/antigravity/conversations'])
+
+    def test_package_caches(self):
+        """The npm, NuGet and pip caches are cleaned, not what is installed"""
+        self._check_bundled_cleaner(
+            'npm', 'win32',
+            {'cache': [r'%LocalAppData%\npm-cache\_cacache'],
+             'logs': [r'%LocalAppData%\npm-cache\_logs']},
+            [r'%LocalAppData%\npm-cache\_npx', r'%AppData%\npm'])
+        self._check_bundled_cleaner(
+            'npm', 'linux',
+            {'cache': ['~/.npm/_cacache'], 'logs': ['~/.npm/_logs']},
+            ['~/.npm/_npx'])
+        self._check_bundled_cleaner(
+            'nuget', 'win32',
+            {'cache': [r'%LocalAppData%\NuGet\v3-cache']},
+            ['~/.nuget/packages'])
+        for platform, base in (('win32', r'%LocalAppData%\pip\Cache'),
+                               ('darwin', '~/Library/Caches/pip'),
+                               ('linux', '~/.cache/pip')):
+            self._check_bundled_cleaner(
+                'python', platform, {'cache': [base]},
+                [r'%AppData%\Python', '~/.local/lib'])
+
+    def test_update_downloads(self):
+        """Only installers left by the Electron updater are cleaned"""
+        for platform, base in (('win32', '%LocalAppData%'),
+                               ('darwin', '~/Library/Caches'),
+                               ('linux', '~/.cache')):
+            with self.subTest(platform=platform):
+                self._check_bundled_cleaner(
+                    'electron_updater', platform,
+                    {'cache': [f'{base}/some-app-updater/pending',
+                               f'{base}/@scope-updater/pending'] + (
+                        [f'{base}/some-app-updater/installer.exe']
+                        if platform == 'win32' else [])},
+                    [f'{base}/some-app-updater/other',
+                     f'{base}/some-app/pending'])
+
+    def test_graphics_caches(self):
+        """The graphics cleaners exist only on Windows and keep the drivers"""
+        self._check_bundled_cleaner(
+            'shader_cache', 'win32',
+            {'cache': [r'%LocalAppData%\D3DSCache',
+                       r'%LocalAppData%\NVIDIA\DXCache',
+                       r'%LocalAppData%\NVIDIA\GLCache',
+                       '~/AppData/LocalLow/NVIDIA/PerDriverVersion/DXCache',
+                       r'%LocalAppData%\AMD\DxCache']},
+            [r'%LocalAppData%\NVIDIA\Other', r'%LocalAppData%\AMD\CN'])
+        update = r'%ProgramData%\NVIDIA Corporation\NVIDIA App\UpdateFramework'
+        self._check_bundled_cleaner(
+            'nvidia_app', 'win32',
+            {'installers': [update + r'\ota-artifacts']},
+            [update + r'\other', r'%ProgramData%\NVIDIA Corporation\Drs'])
+        for cleaner_id in ('shader_cache', 'nvidia_app', 'nuget'):
+            cleaner = self._load_real_cleaner_as(f'{cleaner_id}.xml', 'linux')
+            self.assertEqual([], sorted(cleaner.options))
+
     def test_running_process_names(self):
         """Cleaners notice their application by its Linux process name"""
         cases = (

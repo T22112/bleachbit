@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+Copyright (c) 2026 Andrew Ziem.
+
+This work is licensed under the terms of the GNU GPL, version 3 or
+later.  See the COPYING file in the top-level directory.
+
+~/.nuget/packages is left alone because projects use the packages in place.
+
+-->
+<cleaner id="nuget">
+  <label>NuGet</label>
+  <description>Package manager</description>
+  <option id="cache" os="windows">
+    <label>Cache</label>
+    <description>Delete the cache</description>
+    <action command="delete" search="walk.all" path="%LocalAppData%\NuGet\v3-cache\"/>
+  </option>
+</cleaner>

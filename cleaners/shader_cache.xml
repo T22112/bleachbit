@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+Copyright (c) 2026 Andrew Ziem.
+
+This work is licensed under the terms of the GNU GPL, version 3 or
+later.  See the COPYING file in the top-level directory.
+
+-->
+<cleaner id="shader_cache">
+  <label translate="true">Shader cache</label>
+  <description>Graphics driver</description>
+  <option id="cache" os="windows">
+    <label>Cache</label>
+    <description>Delete the cache</description>
+    <warning>Games and other 3D applications may stutter or load slowly the next time you run them.</warning>
+    <action command="delete" search="walk.all" path="%LocalAppData%\D3DSCache\"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\AMD\DxCache\"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\NVIDIA\DXCache\"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\NVIDIA\GLCache\"/>
+    <action command="delete" search="walk.all" path="%UserProfile%\AppData\LocalLow\NVIDIA\PerDriverVersion\DXCache\"/>
+  </option>
+</cleaner>

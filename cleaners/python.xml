@@ -33,6 +33,13 @@ Python 3.12 vcpkg 32-bit
 -->
 <cleaner id="python">
   <label>Python</label>
+  <option id="cache">
+    <label>Cache</label>
+    <description translators="pip is the package installer for Python">Delete the cache of pip</description>
+    <action command="delete" search="walk.all" path="$XDG_CACHE_HOME/pip/" os="linux"/>
+    <action command="delete" search="walk.all" path="~/Library/Caches/pip/" os="macos"/>
+    <action command="delete" search="walk.all" path="%LocalAppData%\pip\Cache\" os="windows"/>
+  </option>
   <option id="history">
     <label>History</label>
     <description>Delete the command history</description>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+Copyright (c) 2026 Andrew Ziem.
+
+This work is licensed under the terms of the GNU GPL, version 3 or
+later.  See the COPYING file in the top-level directory.
+
+The Visual Studio Code cleaner handles the cache and the logs.
+
+-->
+<cleaner id="antigravity">
+  <label>Antigravity</label>
+  <description>Editor</description>
+  <running type="exe" os="linux" same_user="true">antigravity</running>
+  <running type="exe" os="macos" same_user="true">Antigravity</running>
+  <running type="exe" os="windows" same_user="true">Antigravity.exe</running>
+  <option id="recordings">
+    <label>Recordings</label>
+    <description translators="Antigravity is an editor with an AI agent that controls a web browser.">Delete the screenshots recorded while the agent used the browser</description>
+    <action command="delete" search="walk.all" path="~/.gemini/antigravity/browser_recordings/"/>
+  </option>
+</cleaner>

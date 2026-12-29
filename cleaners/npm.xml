@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+Copyright (c) 2026 Andrew Ziem.
+
+This work is licensed under the terms of the GNU GPL, version 3 or
+later.  See the COPYING file in the top-level directory.
+
+_npx is left alone because programs, such as MCP servers, run from it.
+
+-->
+<cleaner id="npm">
+  <label>npm</label>
+  <description>Package manager</description>
+  <var name="base">
+    <value os="windows">%LocalAppData%\npm-cache</value>
+    <value os="unix">~/.npm</value>
+  </var>
+  <option id="cache">
+    <label>Cache</label>
+    <description>Delete the cache</description>
+    <action command="delete" search="walk.all" path="$$base$$/_cacache/"/>
+  </option>
+  <option id="logs">
+    <label>Logs</label>
+    <description>Delete the logs</description>
+    <action command="delete" search="walk.all" path="$$base$$/_logs/"/>
+  </option>
+</cleaner>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+Copyright (c) 2026 Andrew Ziem.
+
+This work is licensed under the terms of the GNU GPL, version 3 or
+later.  See the COPYING file in the top-level directory.
+
+-->
+<cleaner id="nvidia_app">
+  <label>NVIDIA App</label>
+  <description>Graphics driver</description>
+  <running type="exe" os="windows">NVIDIA App.exe</running>
+  <option id="installers" os="windows">
+    <label>Downloaded files</label>
+    <description>Delete the downloaded installers of drivers and updates</description>
+    <action command="delete" search="walk.all" path="%ProgramData%\NVIDIA Corporation\NVIDIA App\UpdateFramework\ota-artifacts\"/>
+  </option>
+</cleaner>

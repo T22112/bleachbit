@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+
+SPDX-License-Identifier: GPL-3.0-or-later
+Copyright (c) 2026 Andrew Ziem.
+
+This work is licensed under the terms of the GNU GPL, version 3 or
+later.  See the COPYING file in the top-level directory.
+
+Applications that use electron-updater keep the last downloaded installer in
+a folder named after the application, such as obsidian-updater.
+
+-->
+<cleaner id="electron_updater">
+  <label translate="true">Application updates</label>
+  <description>Installers left behind by applications that update themselves</description>
+  <var name="base">
+    <value os="linux">$XDG_CACHE_HOME</value>
+    <value os="macos">~/Library/Caches</value>
+    <value os="windows">%LocalAppData%</value>
+  </var>
+  <option id="cache">
+    <label>Downloaded files</label>
+    <description>Delete the files</description>
+    <warning>An update that was downloaded but not yet installed will be downloaded again.</warning>
+    <action command="delete" search="glob" path="%LocalAppData%\*-updater\installer.exe" os="windows"/>
+    <action command="delete" search="walk.all" path="$$base$$/*-updater/pending/"/>
+  </option>
+</cleaner>
