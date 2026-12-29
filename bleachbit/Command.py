@@ -124,10 +124,16 @@ class Delete:
                         'Locked file outside the user profile or in a low '
                         'trust folder was not marked for deletion at reboot: '
                         '%s', self.path)
-                    ret['label'] = _('Skip')
+                    # delete() may have emptied the file before it failed
+                    if getattr(e, 'emptied', False):
+                        ret['label'] = _('Truncate')
+                    else:
+                        ret['label'] = _('Skip')
+                        ret['size'] = 0
                     if bleachbit.Windows.untrusted_chain(self.path):
                         ret['message'] = _(
-                            # TRANSLATORS: Log entry below a skipped file on
+                            # TRANSLATORS: Log entry below a skipped or
+                            # truncated file on
                             # Windows. Sandboxed programs run with restricted
                             # permissions. "It" refers to the file. Marking it
                             # for deletion means scheduling Windows to delete
@@ -137,7 +143,8 @@ class Delete:
                             'at reboot.')
                     else:
                         ret['message'] = _(
-                            # TRANSLATORS: Log entry below a skipped file.
+                            # TRANSLATORS: Log entry below a skipped or
+                            # truncated file.
                             # The user profile is the current user's home
                             # directory on Windows, e.g. C:\Users\Alex.
                             # Marking a file for deletion means scheduling
@@ -146,13 +153,21 @@ class Delete:
                             'profile, so it was not marked for deletion at '
                             'reboot.')
                     ret['n_deleted'] = 0
-                    ret['size'] = 0
                     yield ret
                     return
 
                 # Like delete(), use the \\?\ path so long paths work
-                bleachbit.Windows.delete_locked_file(
-                    FileUtilities.extended_path(self.path))
+                try:
+                    bleachbit.Windows.delete_locked_file(
+                        FileUtilities.extended_path(self.path))
+                except OSError as flag_err:
+                    if getattr(e, 'emptied', False):
+                        # The file stays, but its contents are gone. The
+                        # Worker shows this row in addition to the error.
+                        ret['label'] = _('Truncate')
+                        ret['n_deleted'] = 0
+                        flag_err.partial_result = ret
+                    raise
 
                 # delete() also shreds when the global option is on
                 from bleachbit.Options import options

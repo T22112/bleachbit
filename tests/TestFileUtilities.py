@@ -44,6 +44,7 @@ from bleachbit.FileUtilities import (
     _mount_points_below,
     _posix_keep_list_spelling,
     _remove_windows_readonly,
+    _delete_file_impl,
     _truncate_locked_file,
     _windir_path,
     open_for_overwrite,
@@ -1801,8 +1802,11 @@ State=AAAA/wA...
                     # Delete expected to fail.
                     # WindowsError is a builtin on Windows and imported above otherwise.
                     # pylint: disable-next=undefined-variable, possibly-used-before-assignment
-                    with self.assertRaises(WindowsError):
+                    with self.assertRaises(WindowsError) as cm:
                         delete_file(filename, shred)
+                    self.assertEqual(cm.exception.winerror, 32)
+                    # Command.py reports whether the contents were lost
+                    self.assertEqual(cm.exception.emptied, truncate_expected)
                 win32file.CloseHandle(handle)
                 if delete_expected:
                     self.assertNotExists(filename)
@@ -1813,6 +1817,41 @@ State=AAAA/wA...
                     self.assertEqual(expected_size, getsize(filename))
                     delete(filename)
                     self.assertNotExists(filename)
+
+    def test_delete_locked_file_emptied(self):
+        """A failed delete tells whether it emptied the locked file"""
+        # The lock is simulated, so this runs on any platform
+        for shred, can_empty in itertools.product((False, True), repeat=2):
+            with self.subTest(shred=shred, can_empty=can_empty):
+                filename = self.write_file('locked_emptied', b'123')
+                locked = PermissionError(errno.EACCES, 'locked', filename)
+                locked.winerror = 32
+                patches = {'IS_WINDOWS': True,
+                           '_remove': unittest.mock.Mock(side_effect=locked),
+                           'wipe_name': lambda path, _dir_fd=None: path}
+                if not can_empty:
+                    denied = PermissionError(errno.EACCES, 'locked', filename)
+                    patches['wipe_contents'] = unittest.mock.Mock(
+                        side_effect=denied)
+                    patches['_truncate_locked_file'] = unittest.mock.Mock(
+                        return_value=False)
+                elif not shred:
+                    def truncate(path):
+                        os.truncate(path, 0)
+                        return True
+                    patches['_truncate_locked_file'] = truncate
+                else:
+                    patches['wipe_contents'] = \
+                        lambda path, _dir_fd=None: os.truncate(path, 0)
+                with unittest.mock.patch.multiple(
+                        'bleachbit.FileUtilities', **patches):
+                    # Off Windows, WindowsError is not an OSError
+                    with self.assertRaises(
+                            # pylint: disable-next=possibly-used-before-assignment
+                            (PermissionError, WindowsError)) as cm:
+                        _delete_file_impl(filename, shred)
+                self.assertEqual(cm.exception.emptied, can_empty)
+                self.assertEqual(os.path.getsize(filename) == 0, can_empty)
 
     @common.skipIfWindows
     @common.also_with_sudo

@@ -278,6 +278,29 @@ class CommandTestCase(common.BleachbitTestCase):
         self.assertIn(path, cm.output[0])
         self.assertExists(path)
 
+    def test_Delete_locked_outside_profile_emptied(self):
+        """A locked file that was emptied is not reported as skipped"""
+        path = self.write_file('test_Delete_locked_emptied', b'foo')
+        size = FileUtilities.getsize(path)
+        if IS_WINDOWS:
+            locked = PermissionError(errno.EACCES, 'locked', path)
+            locked.winerror = 32
+        else:
+            # pylint: disable-next=possibly-used-before-assignment
+            locked = WindowsError(32, 'locked')
+        locked.emptied = True
+        with mock.patch('bleachbit.FileUtilities.delete', side_effect=locked), \
+                mock.patch.object(bleachbit.Command, 'bleachbit', mock.Mock(),
+                                  create=True) as fake_bleachbit:
+            fake_bleachbit.Windows.reboot_delete_allowed.return_value = False
+            ret = next(Delete(path).execute(really_delete=True))
+        fake_bleachbit.Windows.delete_locked_file.assert_not_called()
+        self.assertEqual(ret['label'], _('Truncate'))
+        self.assertEqual(ret['size'], size)
+        # The file itself remains
+        self.assertEqual(ret['n_deleted'], 0)
+        self.assertTrue(ret['message'])
+
     def test_Delete_locked_extended_path(self):
         """A locked file is flagged for deletion by the same extended
         path that delete() uses, so a long path is found"""

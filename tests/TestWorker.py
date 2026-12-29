@@ -23,6 +23,7 @@ from bleachbit import CLI, Command, FileUtilities
 from bleachbit.Action import ActionProvider
 from bleachbit.Cleaner import backends
 from bleachbit.Process import process_cache
+from bleachbit.Language import get_text as _
 from bleachbit.Worker import Worker, format_minutes_remaining
 
 if bleachbit.IS_WINDOWS:
@@ -479,10 +480,10 @@ class WorkerTestCase(common.BleachbitTestCase):
         from bleachbit import Windows
         if not Windows.reboot_delete_allowed(self.tempdir):
             # Under LocalLow, as in the low integrity CI job, the first
-            # attempt (locked) truncates and is skipped instead of being
-            # marked for deletion at reboot.
+            # attempt (locked) truncates (3 bytes) and is not marked for
+            # deletion at reboot. The second attempt deletes it (0 bytes).
             errors_expected = 0
-            bytes_expected = 0
+            bytes_expected = 3 + 0
             total_deleted = 1
         elif shell.IsUserAnAdmin():
             # If an admin, the first attempt, with locking, will mark for
@@ -492,10 +493,10 @@ class WorkerTestCase(common.BleachbitTestCase):
             bytes_expected = 3 + 0
             total_deleted = 2
         else:
-            # If not an admin, the first attempt (locked) truncates (to 0B) and fails,
+            # If not an admin, the first attempt (locked) truncates (3 bytes) and fails,
             # then the second attempt (unlocked) deletes the 0-byte file.
             errors_expected = 1
-            bytes_expected = 0
+            bytes_expected = 3 + 0
             total_deleted = 1
         self.action_test_helper(
             'locked', 0, errors_expected, None, None, bytes_expected, total_deleted)
@@ -516,6 +517,50 @@ class WorkerTestCase(common.BleachbitTestCase):
         self.assertIn(f'Database is locked: {path}', output)
         self.assertNotIn('Traceback', output)
         self.assertEqual(worker.total_errors, 1)
+
+    def test_locked_emptied_not_flagged(self):
+        """Report a locked file that was emptied but not flagged for reboot
+
+        In the profile without administrator privileges, the locked file is
+        truncated, and then flagging it for deletion fails.
+        """
+        for emptied in (True, False):
+            with self.subTest(emptied=emptied):
+                path = self.write_file('locked_not_flagged', b'foo')
+                size = FileUtilities.getsize(path)
+                if bleachbit.IS_WINDOWS:
+                    locked = PermissionError(errno.EACCES, 'locked', path)
+                    locked.winerror = 32
+                else:
+                    from bleachbit import General
+                    locked = General.WindowsError(32, 'locked')
+                locked.emptied = emptied
+                denied = OSError(
+                    errno.EACCES, 'Access denied in delete_locked_file()', path)
+                ui = mock.Mock(spec=CLI.CliCallback)
+                worker = Worker(ui, True, {'test': ['option1']})
+                with mock.patch('bleachbit.FileUtilities.delete',
+                                side_effect=locked), \
+                        mock.patch.object(Command, 'bleachbit', mock.Mock(),
+                                          create=True) as fake_bleachbit, \
+                        self.assertLogs('bleachbit.Worker', 'ERROR') as cm:
+                    fake_bleachbit.Windows.delete_locked_file.side_effect = \
+                        denied
+                    list(worker.execute(Command.Delete(path), 'option1'))
+                # Either way, the failure is still an error
+                self.assertEqual(len(cm.records), 1)
+                self.assertIn(path, cm.records[0].getMessage())
+                self.assertEqual(worker.total_errors, 1)
+                self.assertEqual(worker.total_access_denied_errors, 1)
+                self.assertEqual(worker.total_deleted, 0)
+                if emptied:
+                    human = FileUtilities.bytes_to_human(size)
+                    ui.append_text.assert_called_once_with(
+                        f"{_('Truncate')} {human} {path}\n")
+                    self.assertEqual(worker.total_bytes, size)
+                else:
+                    ui.append_text.assert_not_called()
+                    self.assertEqual(worker.total_bytes, 0)
 
     def test_message(self):
         """Worker shows a command's message under its row, not as an error"""

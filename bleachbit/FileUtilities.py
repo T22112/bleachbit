@@ -1216,13 +1216,16 @@ def _delete_file_impl(path, shred, dir_fd=None, full_path=None):
     - Does not check the user's preferences.
     - full_path names the file in messages when path is relative to dir_fd.
 
-    Returns True.
+    Returns True. If a lock on Windows prevents the deletion, the exception
+    has an attribute 'emptied', which is True if the contents are gone.
     """
     # wipe contents
     overwrite_err = None
+    emptied = False
     if shred and not is_hard_link(path, dir_fd):
         try:
             wipe_contents(path, dir_fd)
+            emptied = True
         except pywinerror as e:
             # 2 = The system cannot find the file specified.
             # This can happen with a broken symlink
@@ -1233,9 +1236,14 @@ def _delete_file_impl(path, shred, dir_fd=None, full_path=None):
         except IOError as e:
             # permission denied (13) happens shredding MSIE 8 on Windows 7
             overwrite_err = e
+            emptied = getattr(e, 'emptied', False)
     if shred:
         # wipe name
-        _remove(wipe_name(path, dir_fd), dir_fd)
+        try:
+            _remove(wipe_name(path, dir_fd), dir_fd)
+        except OSError as e:
+            e.emptied = emptied
+            raise
         if overwrite_err is not None:
             # Warn only when the file was still removed; if os.remove() also
             # failed (e.g. a locked file), the caller reports that failure.
@@ -1253,15 +1261,17 @@ def _delete_file_impl(path, shred, dir_fd=None, full_path=None):
         if IS_WINDOWS and hasattr(e, 'winerror'):
             if e.winerror == 32:
                 # File is locked, try to truncate it first
-                _truncate_locked_file(path)
+                emptied = _truncate_locked_file(path)
                 # Command.py watches for this exception.
-                raise WindowsError(e.errno, e.strerror,
-                                   e.filename, e.winerror) from e
+                locked = WindowsError(e.errno, e.strerror,
+                                      e.filename, e.winerror)
+                locked.emptied = emptied
+                raise locked from e
         raise
     except WindowsError as e:
         if e.winerror == 32:
             # File is locked, try to truncate it first
-            _truncate_locked_file(path)
+            e.emptied = _truncate_locked_file(path)
         raise
     return True
 
