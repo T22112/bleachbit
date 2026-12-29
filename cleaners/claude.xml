@@ -23,8 +23,8 @@ later.  See the COPYING file in the top-level directory.
     <description>Delete the cache</description>
     <action command="delete" search="walk.all" path="~/.claude/cache/"/>
     <action command="delete" search="walk.all" path="~/.claude/downloads/"/>
-    <action command="delete" search="walk.all" path="~/.claude/plugins/cache/"/>
-    <action command="delete" search="walk.all" path="~/.claude/plugins/marketplaces/"/>
+    <!-- plugins/cache and plugins/marketplaces hold the installed plugins,
+    and Claude Code removes the old versions itself -->
   </option>
   <option id="file_history">
     <label translators="Pre-edit snapshots of files Claude Code changed, used for checkpoint restore">File history</label>

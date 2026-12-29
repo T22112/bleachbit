@@ -115,6 +115,30 @@ class CleanerMLTestCase(common.BleachbitTestCase):
         self.assertNotIn(memory, paths)
         self.assertNotIn(os.path.dirname(memory), paths)
 
+    def test_claude_keeps_installed_plugins(self):
+        """No Claude option deletes installed plugins"""
+        home = self.mkdtemp(prefix='bleachbit-claude-plugins')
+        claude = os.path.join(home, '.claude')
+        # Despite its name, plugins/cache holds the installed plugins
+        plugins = [
+            os.path.join(claude, 'plugins', 'cache', 'market', 'plugin',
+                         '1.0.0', 'plugin.json'),
+            os.path.join(claude, 'plugins', 'marketplaces', 'market',
+                         'marketplace.json'),
+            os.path.join(claude, 'plugins', 'installed_plugins.json')]
+        changelog = os.path.join(claude, 'cache', 'changelog.md')
+        for path in plugins + [changelog]:
+            common.touch_file(path)
+        env = {'HOME': home, 'USERPROFILE': home}
+        with mock.patch.dict(os.environ, env):
+            cleaner = CleanerML('cleaners/claude.xml').get_cleaner()
+        paths = [cmd.path for option_id, _name in cleaner.get_options()
+                 for cmd in cleaner.get_commands(option_id)]
+        self.assertIn(changelog, paths)
+        plugin_dir = os.path.join(claude, 'plugins')
+        self.assertEqual(
+            [], [path for path in paths if path.startswith(plugin_dir)])
+
     def test_claude_memory(self):
         """Claude > Auto memory deletes only the per-project auto-memory"""
         home = self.mkdtemp(prefix='bleachbit-claude-memory')
