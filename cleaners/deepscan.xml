@@ -11,6 +11,9 @@ later.  See the COPYING file in the top-level directory.
 <cleaner id="deepscan">
   <label translate="true">Deep scan</label>
   <description>Clean files widely scattered across the disk</description>
+  <var name="drives">
+    <value os="windows" search="drives"/>
+  </var>
   <option id="angular">
     <label translate="false">.angular</label>
     <description>Delete the files</description>
@@ -47,6 +50,14 @@ later.  See the COPYING file in the top-level directory.
     <description>Delete the files</description>
     <warning>This option is slow.</warning>
     <action command="delete" search="deep" wholeregex="[/\\]__pycache__"/>
+  </option>
+  <option id="pycache_drives" os="windows">
+    <label>__pycache__ on all drives</label>
+    <description>Delete the files</description>
+    <warning>This option is slow. Applications written in Python start slower the next time, while they create the files again.</warning>
+    <!-- Without administrator privileges, Python cannot create the files
+    again under Program Files, so those applications would stay slow. -->
+    <action command="delete" search="deep" path="$$drives$$" wholeregex="[/\\]__pycache__[/\\][^/\\]+\.pyc$" nwholeregex="^[A-Za-z]:[/\\](\$Recycle\.Bin|Program Files( \(x86\))?|System Volume Information|Windows)[/\\]"/>
   </option>
   <option id="thumbs_db">
     <label translate="false">Thumbs.db</label>

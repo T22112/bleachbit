@@ -74,6 +74,7 @@ later.  See the COPYING file in the top-level directory.
                       <xs:attribute name="search" use="optional">
                         <xs:simpleType>
                           <xs:restriction base="xs:string">
+                            <xs:enumeration value="drives"/>
                             <xs:enumeration value="glob"/>
                             <xs:enumeration value="winreg"/>
                           </xs:restriction>

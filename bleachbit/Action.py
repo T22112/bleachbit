@@ -185,25 +185,17 @@ class FileActionProvider(ActionProvider):
                 self.object_type == '' and action_element.hasAttribute('type') is True):
             raise RuntimeError(f"Invalid type='{self.object_type}'")
         self._set_paths(action_element.getAttribute('path'), path_vars)
-        self.ds = None
+        self.ds = []
         skip_open = action_element.getAttribute('skip_open')
         has_skip_open = bool(skip_open) or (
             action_element.hasAttribute('skip_open') is True)
         if 'deep' == self.search:
-            if self.paths:
-                self.ds = (self.paths[0], DeepScan.Search(
-                    command=action_element.getAttribute('command'),
-                    regex=self.regex, nregex=self.nregex,
-                    wholeregex=self.wholeregex, nwholeregex=self.nwholeregex,
-                    skip_open=General.boolstr_to_bool(skip_open) if has_skip_open else False))
-            if len(self.paths) > 1:
-                logger.warning(
-                    # TRANSLATORS: Multi-value variables are explained
-                    # in the online documentation. Basically, they are like
-                    # an environment variable, but each multi-value variable
-                    # can have multiple values. They're a way to make CleanerML
-                    # files more concise.
-                    _("Deep scan does not support multi-value variables."))
+            search = DeepScan.Search(
+                command=action_element.getAttribute('command'),
+                regex=self.regex, nregex=self.nregex,
+                wholeregex=self.wholeregex, nwholeregex=self.nwholeregex,
+                skip_open=General.boolstr_to_bool(skip_open) if has_skip_open else False)
+            self.ds = [(path, search) for path in self.paths]
         elif has_skip_open:
             raise RuntimeError(
                 "skip_open is only supported with search='deep'")
@@ -259,9 +251,7 @@ class FileActionProvider(ActionProvider):
                 plugin.cache = FileActionProvider.cache
 
     def get_deep_scan(self):
-        if self.ds is None:
-            return
-        yield self.ds
+        yield from self.ds
 
     def get_paths(self):
         """Yield each path the search finds"""

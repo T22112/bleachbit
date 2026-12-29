@@ -380,6 +380,27 @@ class DeepScanTestCase(common.BleachbitTestCase, WindowsLinksMixIn):
                     cs.match(dirpath, filename),
                     f"Should exclude {dirpath}/{filename}")
 
+    def test_pycache_drives(self):
+        """Match only bytecode, outside of the folders Windows protects"""
+        cs = self._get_compiled_search(r'__pycache__[/\\][^')
+        cases = (
+            (r'D:\AI\ComfyUI\nodes\__pycache__', 'a.cpython-312.pyc', True),
+            (r'E:\app\__pycache__', 'a.cpython-312.opt-1.pyc', True),
+            (r'C:\Users\u\AppData\Local\app\__pycache__', 'a.pyc', True),
+            (r'D:\Windows tools\__pycache__', 'a.pyc', True),
+            # A program can ship bytecode without the source code
+            (r'D:\app', 'a.pyc', False),
+            (r'D:\app\__pycache__', 'notes.txt', False),
+            (r'D:\app\my__pycache__', 'a.pyc', False),
+            (r'C:\Program Files\app\__pycache__', 'a.pyc', False),
+            (r'C:\Program Files (x86)\app\__pycache__', 'a.pyc', False),
+            (r'C:\Windows\app\__pycache__', 'a.pyc', False),
+            (r'D:\$Recycle.Bin\S-1\__pycache__', 'a.pyc', False))
+        for dirpath, filename, expected in cases:
+            with self.subTest(dirpath=dirpath, filename=filename):
+                match = cs.match(dirpath, filename, dirpath + '\\')
+                self.assertEqual(expected, match is not None)
+
     def test_node_modules_excludes_dot_dirs(self):
         """node_modules option should exclude system/cache/editor directories."""
         cs = self._get_compiled_search('node_modules')

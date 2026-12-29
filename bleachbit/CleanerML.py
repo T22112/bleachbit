@@ -30,7 +30,7 @@ from bleachbit.PathUtils import is_world_writable, path_startswith
 from bleachbit.PruneCleaners import parse_cleaner_xml
 from bleachbit import Cleaner
 if IS_WINDOWS:
-    from bleachbit.Windows import read_registry_key
+    from bleachbit.Windows import get_fixed_drives, read_registry_key
 
 logger = logging.getLogger(__name__)
 
@@ -351,6 +351,7 @@ class CleanerML:
          <value>~/.config/foo</value>
          <value>%AppData\foo</value>
          <value search="winreg" path="HKCU\Software\Valve\Steam" name="SteamPath"></value>
+         <value search="drives"></value>
          </var>
         """
         var_name = var.attrib.get('name', '')
@@ -378,6 +379,12 @@ class CleanerML:
                 if value_list is None:
                     continue
                 value_list = [value_list, ]
+            elif search_type == 'drives':
+                # Each fixed drive, such as C: and D:
+                if not IS_WINDOWS:
+                    continue
+                # pylint: disable-next=possibly-used-before-assignment
+                value_list = list(get_fixed_drives())
             else:
                 value_list = [value_str, ]
             # An empty value, like an empty registry value, turns $$var$$/x into /x

@@ -22,6 +22,7 @@ from unittest import mock
 import bleachbit
 from tests import common
 from bleachbit import Cleaner, Command
+from bleachbit.DeepScan import DeepScan
 from bleachbit.CleanerML import (
     CleanerML,
     boolstr_to_bool,
@@ -907,7 +908,6 @@ class CleanerMLTestCase(common.BleachbitTestCase):
                            for match in glob.glob(pattern))
         self.assertEqual(sorted(matched), sorted(doomed))
 
-    @common.skipUnlessLinux
     def _check_bundled_cleaner(self, cleaner_id, platform, doomed, kept):
         """Check that a bundled cleaner finds all of doomed and none of kept
 
@@ -1005,7 +1005,8 @@ class CleanerMLTestCase(common.BleachbitTestCase):
             with self.subTest(platform=platform):
                 self._check_bundled_cleaner(
                     'antigravity', platform,
-                    {'recordings': ['~/.gemini/antigravity/browser_recordings']},
+                    {'recordings': [
+                        '~/.gemini/antigravity/browser_recordings']},
                     ['~/.gemini/antigravity/brain',
                      '~/.gemini/antigravity/conversations'])
 
@@ -1065,6 +1066,27 @@ class CleanerMLTestCase(common.BleachbitTestCase):
             cleaner = self._load_real_cleaner_as(f'{cleaner_id}.xml', 'linux')
             self.assertEqual([], sorted(cleaner.options))
 
+    def test_deep_scan_drives(self):
+        """A deep scan searches every fixed drive"""
+        drives = [self.mkdtemp(prefix='bleachbit-drive') for _i in range(2)]
+        doomed = [os.path.join(drive, 'app', '__pycache__', 'a.pyc')
+                  for drive in drives]
+        kept = [os.path.join(drive, 'app', 'a.pyc') for drive in drives]
+        for path in doomed + kept:
+            common.touch_file(path)
+        with mock.patch('bleachbit.CleanerML.IS_WINDOWS', True), \
+                mock.patch('bleachbit.CleanerML.get_fixed_drives',
+                           return_value=iter(drives), create=True):
+            cleaner = self._load_real_cleaner_as('deepscan.xml', 'win32')
+        searches = {}
+        for path, search in cleaner.get_deep_scan('pycache_drives'):
+            searches.setdefault(path, []).append(search)
+        self.assertEqual(set(drives), set(searches))
+        found = [cmd.path for cmd in DeepScan(searches).scan()
+                 if cmd is not True]
+        self.assertCountEqual(doomed, found)
+
+    @common.skipUnlessLinux
     def test_running_process_names(self):
         """Cleaners notice their application by its Linux process name"""
         cases = (
